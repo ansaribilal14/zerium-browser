@@ -173,9 +173,8 @@ jobs:
             set -e
             adb wait-for-device
             mkdir -p shots
-            APK="$(find . -name 'Zerium-*-release.apk' | head -1)"
-            echo "installing $APK"
-            adb install -r "$APK"
+            # Each line runs in its own shell here, so resolve and install in one line.
+            adb install -r "$(find . -name 'Zerium-*-release.apk' | head -1)"
             adb shell monkey -p com.zerium.browser -c android.intent.category.LAUNCHER 1
             sleep 15
             adb exec-out screencap -p > shots/zerium-home.png
