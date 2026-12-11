@@ -76,6 +76,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish releases (rolling + stable, checksums, notes)
+        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
