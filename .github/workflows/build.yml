@@ -173,7 +173,8 @@ jobs:
             set -e
             adb wait-for-device
             mkdir -p shots
-            APK="$(ls Zerium-*-release.apk | head -1)"
+            APK="$(find . -name 'Zerium-*-release.apk' | head -1)"
+            echo "installing $APK"
             adb install -r "$APK"
             adb shell monkey -p com.zerium.browser -c android.intent.category.LAUNCHER 1
             sleep 15
