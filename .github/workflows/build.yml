@@ -35,16 +35,14 @@ jobs:
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$GITHUB_WORKSPACE/release.keystore"
-            echo "Keystore decoded from repository secret."
-          else
-            keytool -genkeypair -v -keystore "$GITHUB_WORKSPACE/release.keystore" \
-              -storetype PKCS12 -alias zerium -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass zerium -keypass zerium \
-              -dname "CN=Zerium Browser, OU=Zerium, O=Zerium, C=US"
-            echo "WARNING: generated an ephemeral keystore. Set KEYSTORE_B64 for stable signatures."
+          # Never invent a key here. An APK signed with a throwaway keystore cannot be
+          # updated by the real one later, and the Play Store rejects it outright.
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::KEYSTORE_B64 is not set. Refusing to build a release signed with an ephemeral key."
+            exit 1
           fi
+          echo "$KEYSTORE_B64" | base64 -d > "$GITHUB_WORKSPACE/release.keystore"
+          echo "Keystore decoded from repository secret."
 
       - name: Build APKs
         env:
@@ -57,6 +55,18 @@ jobs:
           # Scoped to :app so the gecko-spike module never influences the
           # release pipeline (aggregating assembleRelease would build it too).
           ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleRelease :app:assembleDebug
+
+      - name: Verify the signing certificate
+        run: |
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$BT/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk > certs.txt
+          if grep -qi "cn=android debug" certs.txt; then
+            echo "::error::release APK is signed with the debug key"; exit 1
+          fi
+          WANT="$(echo "42:84:D7:9A:A5:91:59:4C:27:91:D7:4C:BC:99:FB:97:F6:BE:36:E4:9D:DE:D8:DC:D2:8B:A7:68:00:96:5F:0E" | tr -d ':' | tr 'A-Z' 'a-z')"
+          GOT="$(grep -oiE 'certificate SHA-256 digest: [0-9a-f]+' certs.txt | head -1 | awk '{print tolower($NF)}')"
+          echo "want $WANT"; echo "got  $GOT"
+          [ "$WANT" = "$GOT" ] || { echo "::error::release APK is not signed with the Zerium release key"; cat certs.txt; exit 1; }
 
       - name: Organize artifacts
         run: |
@@ -133,3 +143,48 @@ jobs:
           chmod +x ./gradlew
           ./gradlew --no-daemon --stacktrace :gecko-spike:assembleDebug
           ls -la gecko-spike/build/outputs/apk/debug/
+
+  emulator:
+    name: Install and open the release APK
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Download the release APK
+        uses: actions/download-artifact@v4
+        with:
+          name: Zerium-APKs
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install, launch and screenshot
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          disable-animations: true
+          emulator-boot-timeout: 1800
+          script: |
+            set -e
+            adb wait-for-device
+            mkdir -p shots
+            APK="$(ls Zerium-*-release.apk | head -1)"
+            adb install -r "$APK"
+            adb shell monkey -p com.zerium.browser -c android.intent.category.LAUNCHER 1
+            sleep 15
+            adb exec-out screencap -p > shots/zerium-home.png
+            adb shell pidof com.zerium.browser || { echo "NOT RUNNING"; exit 1; }
+            if adb logcat -d | grep -q "FATAL EXCEPTION"; then adb logcat -d | tail -80; exit 1; fi
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zerium-screenshots
+          path: shots/
+          if-no-files-found: warn
