@@ -2,6 +2,9 @@ name: Build Zerium
 
 on:
   push:
+    # Build on every merge to main (mirrors zerium-gecko) so main is always
+    # CI-verified; publishing still happens only on version tags below.
+    branches: [ main ]
     tags: ['v*']
   workflow_dispatch:
 
