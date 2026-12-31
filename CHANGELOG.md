@@ -12,6 +12,11 @@ Stable builds are published as immutable releases on version tags (see [Releases
 - Spaces follow-ups: per-space colored identities, space-aware start-page tiles.
 - Anti-adblock follow-ups: remote rule updates for the detector-script list, a per-site "bypass active" indicator in the Protection sheet, Zerium G port of the same engine.
 
+## [1.15.1] — 2026-12-31
+
+### Added
+- **In-app update prompt.** Once a day on launch, Zerium fetches a static version manifest from `https://momoverse.cv/apps/zerium/latest.json` and, when it advertises a newer build, shows a dismissible dialog linking to the APK download. The request carries no identifiers, cookies, or device/version information and nothing is reported back — an update check, not telemetry (see `docs/PRIVACY.md`). Dismissing suppresses that version.
+
 ## [1.15.0] — 2026-11-03
 
 Address-bar correctness, native omnibox suggestions, genuine private sessions and a Chrome-style Normal/Private tab switcher.
