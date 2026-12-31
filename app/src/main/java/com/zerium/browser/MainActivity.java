@@ -453,6 +453,8 @@ public class MainActivity extends AppCompatActivity implements MediaGrabberSheet
 
         restoreSession();
         handleIntent(getIntent());
+        // Daily self-hosted update check (no identifiers; see UpdateChecker).
+        UpdateChecker.checkOnLaunch(this);
     }
 
     // ---------- Intents ----------
